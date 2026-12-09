@@ -4,7 +4,8 @@ name: release
 # the matching CHANGELOG.md section, so the changelog stays the single
 # source of truth and the tag, build.zig.zon, and changelog cannot drift
 # apart in a published release. A tag publishes only when it points at a
-# commit on a branch that releases whose push run's ci-ok passed.
+# commit on a branch that releases that is the squash commit of a merged
+# PR whose head passed ci-ok with the same tree.
 on:
   push:
     tags: ["v*"]
@@ -20,20 +21,28 @@ jobs:
     name: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: {contents: write, actions: read}
+    permissions: {contents: write, checks: read, pull-requests: read}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with: {fetch-depth: 0, persist-credentials: false}
 
-      - name: verify the tagged commit landed and passed ci-ok
+      - name: verify the tagged commit is a tested squash commit
         shell: bash
-        env: {GH_TOKEN: "${{ github.token }}"}
+        env: {GH_TOKEN: "${{ github.token }}", sha: "${{ github.sha }}", repo: "${{ github.repository }}"}
         run: |
-          b=$(git branch -r --contains "$GITHUB_SHA" --format='%(refname:lstrip=3)' | grep -Ex 'main|zig-[0-9]+\.[0-9]+|v[0-9]+(\.[0-9]+)?\.x' || true)
+          b=$(git branch -r --contains "$sha" --format='%(refname:lstrip=3)' | grep -Ex 'main|zig-[0-9]+\.[0-9]+|v[0-9]+(\.[0-9]+)?\.x' || true)
           [ -n "$b" ] || { echo "tag is on no branch that releases"; exit 1; }
-          id=$(gh run list -R "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --event push --workflow ci.yml --json databaseId --jq '.[0].databaseId')
-          c=$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json jobs --jq '.jobs[] | select(.name == "ci-ok") | .conclusion')
-          [ "$c" = success ] || { echo "ci-ok of the push run: $c"; exit 1; }
+          [ -n "$repo" ] && r=repos/$repo &&
+          head=$(gh api "$r/commits/$sha/pulls" --jq \
+            ".[] | select(.merged_at != null and .merge_commit_sha == \"$sha\") | .head.sha") &&
+          [ -n "$head" ] &&
+          ok=$(gh api "$r/commits/$head/check-runs?check_name=ci-ok&app_id=15368" \
+            --jq '[.check_runs[] | select(.conclusion == "success")] | length') &&
+          [ "$ok" -gt 0 ] &&
+          t1=$(gh api "$r/git/commits/$sha" --jq .tree.sha) &&
+          t2=$(gh api "$r/git/commits/$head" --jq .tree.sha) &&
+          [ -n "$t1" ] && [ "$t1" = "$t2" ] ||
+            { echo "$sha is not a tested squash commit"; exit 1; }
 
       - name: verify version and extract notes
         shell: bash
