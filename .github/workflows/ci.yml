@@ -1,10 +1,6 @@
 name: ci
 
-on:
-  push:
-    branches: ['ci/**']
-  pull_request:
-  workflow_dispatch:
+on: pull_request
 
 permissions: {}
 
@@ -17,9 +13,24 @@ env:
   ZIG_VERSION: "0.17.0"
 
 jobs:
+  # Proves the run tests the PR head's own tree: a PR behind its base fails here.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: {fetch-depth: 2}
+      - shell: bash
+        env: {HEAD_SHA: "${{ github.event.pull_request.head.sha }}"}
+        run: |
+          h=$(git rev-parse --verify -q "$HEAD_SHA^{tree}") && [ "$(git rev-parse 'HEAD^{tree}')" = "$h" ] ||
+            { echo "the tested merge differs from the PR head: update the branch"; exit 1; }
+
   # Native build + full test suite.
   test:
     name: test (${{ matrix.os }})
+    needs: [gate]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions: {contents: read}
@@ -83,6 +94,7 @@ jobs:
   # and ISA axes not exercised by the native `test` runners.
   cross-compile:
     name: cross (${{ matrix.target }})
+    needs: [gate]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: {contents: read}
@@ -121,6 +133,7 @@ jobs:
   # iterations stays under a minute on CI.
   fuzz:
     name: fuzz
+    needs: [gate]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: {contents: read}
@@ -146,6 +159,7 @@ jobs:
   # the numbers are reported, not compared.
   bench:
     name: bench
+    needs: [gate]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: {contents: read}
@@ -169,7 +183,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [test, cross-compile, fuzz, bench]
+    needs: [gate, test, cross-compile, fuzz, bench]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {actions: read}
