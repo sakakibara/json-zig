@@ -1,56 +1,71 @@
 name: docs
 
+# Publish the API docs of the highest published release whenever a release
+# run finishes, or on demand. Every run builds that release, so runs that
+# replace each other in the queue never publish older docs.
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: [release]
+    types: [completed]
   workflow_dispatch:
 
-# Single deployment at a time. Cancel in-flight runs when a new commit lands.
+permissions: {}
+
 concurrency:
   group: pages
-  cancel-in-progress: true
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-env:
-  ZIG_VERSION: "0.17.0"
+  cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions: {contents: read}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {fetch-depth: 0, persist-credentials: false}
+
+      - id: pick
+        name: pick the highest published release
+        shell: bash
+        env: {GH_TOKEN: "${{ github.token }}", repo: "${{ github.repository }}"}
+        run: |
+          tags=$(gh api "repos/$repo/releases?per_page=100" --paginate \
+            --jq '.[] | select((.draft | not) and (.prerelease | not)) | .tag_name')
+          tag=$(printf '%s\n' "$tags" | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n 1 || true)
+          [ -n "$tag" ] || { echo "no published release"; exit 1; }
+          sha=$(git rev-parse --verify -q "refs/tags/$tag^{commit}") ||
+            { echo "tag $tag not found"; exit 1; }
+          git checkout -q --detach "$sha"
+          zig=$(sed -n 's/^[[:space:]]*\.minimum_zig_version = "\(.*\)",/\1/p' build.zig.zon)
+          [[ $zig =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            { echo "no minimum_zig_version in $tag"; exit 1; }
+          echo "building docs for $tag with Zig $zig"
+          echo "zig=$zig" >> "$GITHUB_OUTPUT"
 
       - name: install zig
         shell: bash
+        env: {ZIG_VERSION: "${{ steps.pick.outputs.zig }}"}
         run: |
           url="https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz"
           mkdir -p "$HOME/zig"
           curl -fsSL "$url" | tar -xJ -C "$HOME/zig"
           echo "$HOME/zig/zig-x86_64-linux-${ZIG_VERSION}" >> "$GITHUB_PATH"
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .zig-cache
-          key: zig-cache-docs-${{ env.ZIG_VERSION }}-${{ hashFiles('build.zig', 'build.zig.zon') }}
-          restore-keys: |
-            zig-cache-docs-${{ env.ZIG_VERSION }}-
-
       - name: build docs
         run: zig build docs
-
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: zig-out/docs
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {pages: write, id-token: write}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
