@@ -45,31 +45,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: install zig (unix)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          case "${{ runner.os }}-${{ runner.arch }}" in
-            Linux-X64)    triple=x86_64-linux ;;
-            Linux-ARM64)  triple=aarch64-linux ;;
-            macOS-ARM64)  triple=aarch64-macos ;;
-            *) echo "unsupported runner: ${{ runner.os }}-${{ runner.arch }}"; exit 1 ;;
-          esac
-          url="https://ziglang.org/download/${ZIG_VERSION}/zig-${triple}-${ZIG_VERSION}.tar.xz"
-          mkdir -p "$HOME/zig"
-          curl -fsSL "$url" | tar -xJ -C "$HOME/zig"
-          echo "$HOME/zig/zig-${triple}-${ZIG_VERSION}" >> "$GITHUB_PATH"
-
-      - name: install zig (windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $url = "https://ziglang.org/download/$env:ZIG_VERSION/zig-x86_64-windows-$env:ZIG_VERSION.zip"
-          $dst = Join-Path $env:USERPROFILE 'zig'
-          New-Item -ItemType Directory -Force -Path $dst | Out-Null
-          Invoke-WebRequest -Uri $url -OutFile zig.zip
-          Expand-Archive -LiteralPath zig.zip -DestinationPath $dst
-          "$dst\zig-x86_64-windows-$env:ZIG_VERSION" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: install zig
+        uses: sakakibara/setup-zig@cb63e0acc2fef51d6e68bf32f79baf565c29be8f # v1.0.0
+        with: {version: "${{ env.ZIG_VERSION }}"}
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -117,12 +95,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: install zig
-        shell: bash
-        run: |
-          url="https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz"
-          mkdir -p "$HOME/zig"
-          curl -fsSL "$url" | tar -xJ -C "$HOME/zig"
-          echo "$HOME/zig/zig-x86_64-linux-${ZIG_VERSION}" >> "$GITHUB_PATH"
+        uses: sakakibara/setup-zig@cb63e0acc2fef51d6e68bf32f79baf565c29be8f # v1.0.0
+        with: {version: "${{ env.ZIG_VERSION }}"}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .zig-cache
@@ -144,12 +118,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: install zig
-        shell: bash
-        run: |
-          url="https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz"
-          mkdir -p "$HOME/zig"
-          curl -fsSL "$url" | tar -xJ -C "$HOME/zig"
-          echo "$HOME/zig/zig-x86_64-linux-${ZIG_VERSION}" >> "$GITHUB_PATH"
+        uses: sakakibara/setup-zig@cb63e0acc2fef51d6e68bf32f79baf565c29be8f # v1.0.0
+        with: {version: "${{ env.ZIG_VERSION }}"}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .zig-cache
@@ -170,12 +140,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: install zig
-        shell: bash
-        run: |
-          url="https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz"
-          mkdir -p "$HOME/zig"
-          curl -fsSL "$url" | tar -xJ -C "$HOME/zig"
-          echo "$HOME/zig/zig-x86_64-linux-${ZIG_VERSION}" >> "$GITHUB_PATH"
+        uses: sakakibara/setup-zig@cb63e0acc2fef51d6e68bf32f79baf565c29be8f # v1.0.0
+        with: {version: "${{ env.ZIG_VERSION }}"}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .zig-cache
