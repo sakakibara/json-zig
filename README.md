@@ -35,7 +35,7 @@ dates are in the
 [Compatibility section on main](https://github.com/sakakibara/json-zig#compatibility).
 
 ```sh
-zig fetch --save git+https://github.com/sakakibara/json-zig
+zig fetch --save git+https://github.com/sakakibara/json-zig#v0.3.1
 ```
 
 In `build.zig`:
