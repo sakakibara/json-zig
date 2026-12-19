@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ZIG_VERSION: "0.17.0"
+  ZIG_VERSION: "0.17.1"
 
 jobs:
   # Proves the run tests the PR head's own tree: a PR behind its base fails here.
@@ -151,9 +151,30 @@ jobs:
       - name: bench
         run: zig build bench
 
+  # The oldest Zig the build.zig.zon minimum declares.
+  test-min-zig:
+    name: test (minimum zig)
+    needs: [gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: min
+        shell: bash
+        run: |
+          zig=$(sed -n 's/^[[:space:]]*\.minimum_zig_version = "\(.*\)",/\1/p' build.zig.zon)
+          [[ $zig =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no minimum_zig_version in build.zig.zon"; exit 1; }
+          echo "zig=$zig" >> "$GITHUB_OUTPUT"
+      - name: install zig
+        uses: sakakibara/setup-zig@cb63e0acc2fef51d6e68bf32f79baf565c29be8f # v1.0.0
+        with: {version: "${{ steps.min.outputs.zig }}"}
+      - name: zig build test
+        run: zig build test --summary all
+
   ci-ok:
     if: always()
-    needs: [gate, test, cross-compile, fuzz, bench]
+    needs: [gate, test, cross-compile, fuzz, bench, test-min-zig]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {actions: read}
