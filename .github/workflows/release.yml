@@ -62,11 +62,24 @@ jobs:
             echo "tag $tag does not match build.zig.zon version $zon_version" >&2
             exit 1
           fi
+          # GitHub shows every newline in release notes as a line break, so join each paragraph and list item onto one line.
           awk -v ver="$version" '
             index($0, "## [" ver "]") == 1 { capture = 1; next }
             capture && /^## \[/ { exit }
             capture { print }
-          ' CHANGELOG.md > release-notes.md
+          ' CHANGELOG.md | awk '
+            function flush() { if (buf != "") print buf; buf = "" }
+            /^[[:space:]]*(```|~~~)/ { flush(); fence = !fence; row = 0; print; next }
+            fence { print; next }
+            /^[[:space:]]*$/ { flush(); row = 0; print; next }
+            /^[[:space:]]*#+([[:space:]]|$)/ { flush(); row = 0; print; next }
+            /^[[:space:]]*\[[^]]+\]:[[:space:]]/ && buf == "" { row = 0; print; next }
+            /^[[:space:]]*\|/ && (buf == "" || row) { flush(); row = 1; print; next }
+            /^[[:space:]]*>/ && buf ~ /^[[:space:]]*>/ { sub(/^[[:space:]]*>[[:space:]]?/, ""); buf = buf " " $0; next }
+            /^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]/ || /^[[:space:]]*>/ { flush(); row = 0; buf = $0; next }
+            { row = 0; if (buf == "") buf = $0; else { sub(/^[[:space:]]+/, ""); buf = buf " " $0 } }
+            END { flush() }
+          ' > release-notes.md
           if [ ! -s release-notes.md ]; then
             echo "no CHANGELOG.md section for $version" >&2
             exit 1
